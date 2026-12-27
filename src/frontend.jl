@@ -405,6 +405,7 @@ end
 function _initial_values(ics, ctx, space, coords, an, names, pvals)
     u0 = zeros(Ferrite.ndofs(space.dh))
     first_condition = zeros(Int, length(names))
+    first_values = Dict{Int, Vector{Float64}}()
     params = Dict{Any, Any}(p => v for (p, v) in zip(ctx.params, pvals))
     for (i, ic) in enumerate(ics)
         ex = unwrap(ic.lhs - ic.rhs)
@@ -421,18 +422,25 @@ function _initial_values(ics, ctx, space, coords, an, names, pvals)
         value = substitute(-substitute(r, Dict(z => 0)) / a, params)
         fun = Symbolics.build_function(value, ctx.sivs...; expression = Val(false))
         name = names[f]
+        dofs = field_range(space, name)
         previous = first_condition[f]
-        for d in field_range(space, name)
+        reference = nothing
+        if iszero(previous)
+            first_condition[f] = i
+        else
+            reference = get!(first_values, f) do
+                u0[dofs]
+            end
+        end
+        for (j, d) in enumerate(dofs)
             nodal_value = convert(eltype(u0), fun(coords[d]...))
             isfinite(nodal_value) ||
                 throw(ArgumentError("initial condition $ic is not finite at the node coordinate $(Tuple(coords[d])): $nodal_value"))
-            if iszero(previous)
-                u0[d] = nodal_value
-            elseif nodal_value != u0[d]
+            if reference !== nothing && !isapprox(nodal_value, reference[j]; atol = 1.0e-8, rtol = 1.0e-8)
                 throw(ArgumentError("initial conditions $(ics[previous]) and $ic give different values for $name at the node coordinate $(Tuple(coords[d]))"))
             end
+            u0[d] = nodal_value
         end
-        iszero(previous) && (first_condition[f] = i)
     end
     for (f, op) in enumerate(ctx.ops)
         !iszero(first_condition[f]) || !any(m -> _depends(m, [an.slots.Ud[f]]), an.mass) ||
