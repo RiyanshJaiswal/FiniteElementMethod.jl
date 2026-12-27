@@ -572,6 +572,15 @@ end
     projector = Ferrite.L2Projector(P1, grid; qr_lhs = qr)
     reference = Ferrite.evaluate_at_grid_nodes(projector, Ferrite.project(projector, values, qr))
     @test sol[Differential(x)(Uxy)][end, :] ≈ reference rtol = 1.0e-12
+
+    ip4 = Lagrange{RefTriangle, 4}()
+    dh4 = DofHandler(grid)
+    add!(dh4, :u, ip4)
+    close!(dh4)
+    U4 = zeros(ndofs(dh4))
+    apply_analytical!(U4, dh4, :u, p -> p[1])
+    sol4, syms4 = steady_from_dofs(dh4, (; u = ip4), U4)
+    @test maximum(abs, sol4[Differential(syms4.x)(syms4.u(syms4.x, syms4.y))] .- 1.0) <= 2.0e-12
 end
 
 function gradient_case(shape, order; periodic = false, second_field = false, region = false, nel = 6)

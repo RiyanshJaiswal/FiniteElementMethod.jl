@@ -405,7 +405,10 @@ function _gradient_projector(md, f::FieldInfo)
     if shape === Ferrite.RefTriangle
         order += 2 * (_order(geometry) - 1)
     end
-    qr = Ferrite.QuadratureRule{shape}(order)
+    # Ferrite's default Dunavant rule stops at order 8; Gauss-Jacobi covers higher triangle orders.
+    qr = shape === Ferrite.RefTriangle && order > 8 ?
+        Ferrite.QuadratureRule{Ferrite.RefTriangle}(:gaussjacobi, order) :
+        Ferrite.QuadratureRule{shape}(order)
     proj = Ferrite.L2Projector(f.ip, _grid(md); qr_lhs = qr, set = _field_cells(_dh(md), f.name))
     return (; proj, qr, cv = Ferrite.CellValues(qr, f.ip, geometry))
 end
